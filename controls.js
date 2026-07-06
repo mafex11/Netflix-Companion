@@ -158,11 +158,15 @@ async function togglePip(btn) {
   const video = getVideo();
   if (!video) return;
   try {
+    if (isCaptionedPipOpen()) {
+      await closeCaptionedPip();
+      return;
+    }
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture();
-    } else {
-      await video.requestPictureInPicture();
+      return;
     }
+    await openCaptionedPip(video);
   } catch (err) {
     // PiP can be blocked by DRM/browser policy. Flash the button to signal failure.
     console.log("[netflix-companion] PiP failed", err);
