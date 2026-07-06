@@ -57,6 +57,72 @@ function fitVideoIntoSlot(video) {
   video.style.background = "#000";
 }
 
+// Find Netflix's live caption container in the MAIN document. Netflix keeps
+// writing captions here even after we move the <video> away, because the
+// subtitle engine listens to `timeupdate` on the video, not to DOM parentage.
+function findTimedTextEl() {
+  return document.querySelector(".player-timedtext");
+}
+
+// Copy a fresh clone of the source subtree into destEl. cloneNode(true)
+// preserves Netflix's positioning spans and inline styles so text and any
+// image-based subtitle nodes render the same as they do in the main window.
+function syncCaptionsInto(destEl, sourceEl) {
+  while (destEl.firstChild) destEl.removeChild(destEl.firstChild);
+  if (!sourceEl) return;
+  for (const child of sourceEl.childNodes) {
+    destEl.appendChild(child.cloneNode(true));
+  }
+}
+
+// Start observing the timedtext container. If Netflix rebuilds the container
+// (subtitle-track switch), rebindIfDetached picks up the new element on the
+// next mutation tick.
+function startCaptionMirror(destEl) {
+  let currentSource = findTimedTextEl();
+
+  function rebindIfDetached() {
+    if (!currentSource || !document.contains(currentSource)) {
+      currentSource = findTimedTextEl();
+      if (mirrorObserver) mirrorObserver.disconnect();
+      if (currentSource && mirrorObserver) {
+        mirrorObserver.observe(currentSource, {
+          childList: true, subtree: true, characterData: true,
+        });
+      }
+    }
+  }
+
+  syncCaptionsInto(destEl, currentSource);
+
+  mirrorObserver = new MutationObserver(() => {
+    rebindIfDetached();
+    syncCaptionsInto(destEl, currentSource);
+  });
+
+  if (currentSource) {
+    mirrorObserver.observe(currentSource, {
+      childList: true, subtree: true, characterData: true,
+    });
+  }
+
+  // Also observe the main <body> for the case where .player-timedtext appears
+  // AFTER PiP opens (e.g. user turns subtitles on later). Cheap: fires only on
+  // large-scale player mutations.
+  const bodyObserver = new MutationObserver(() => rebindIfDetached());
+  bodyObserver.observe(document.body, { childList: true, subtree: false });
+  // Stash on the observer instance so stopCaptionMirror can disconnect it.
+  mirrorObserver._body = bodyObserver;
+}
+
+function stopCaptionMirror() {
+  if (mirrorObserver) {
+    mirrorObserver.disconnect();
+    if (mirrorObserver._body) mirrorObserver._body.disconnect();
+  }
+  mirrorObserver = null;
+}
+
 async function openCaptionedPip(video) {
   if (!video) return;
   if (isCaptionedPipOpen()) return;
@@ -74,7 +140,7 @@ async function openCaptionedPip(video) {
 
   pipWindow = await window.documentPictureInPicture.requestWindow({ width, height });
 
-  const { videoSlot } = buildPipDom(pipWindow.document);
+  const { videoSlot, captionBand } = buildPipDom(pipWindow.document);
 
   // Leave a placeholder in the main document so we can restore the video's
   // exact original position on close. Netflix's player engine drives the same
@@ -88,9 +154,13 @@ async function openCaptionedPip(video) {
   pipWindow.addEventListener("pagehide", () => {
     closeCaptionedPip();
   });
+
+  startCaptionMirror(captionBand);
 }
 
 async function closeCaptionedPip() {
+  stopCaptionMirror();
+
   // Move the video back to its placeholder before closing the window, so the
   // element is safely re-parented while the PiP document still exists.
   if (placeholder && placeholder.parentNode) {
