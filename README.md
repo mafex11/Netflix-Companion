@@ -22,6 +22,7 @@ No accounts. No servers. No tracking.
 - **5s Seek** — adds a 5-second rewind & skip pair after Netflix's native 10s buttons
 - **90s Seek** — adds a 90-second rewind & skip pair for jumping past long stretches
 - **Picture-in-Picture** — pop the video into a floating window with one click
+- **Captions shown inside the Picture-in-Picture window (Chrome/Edge)** — subtitles follow the video into PiP
 - **Frame step** — keyboard-only: pause and nudge one frame at a time
 - **Playback speed** — 0.1×–4× with `<` / `>` shortcuts and a popup slider; persists across episodes
 - **Volume boost** — amplify up to 500% past Netflix's max, with an optional loudness normalizer

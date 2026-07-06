@@ -133,25 +133,38 @@ async function openCaptionedPip(video) {
     return;
   }
 
-  // Size the request window to the video's aspect ratio; fall back to 16:9.
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
   const width = 480;
   const height = Math.round((width * vh) / vw);
 
-  pipWindow = await window.documentPictureInPicture.requestWindow({ width, height });
+  try {
+    pipWindow = await window.documentPictureInPicture.requestWindow({ width, height });
+  } catch (err) {
+    // Some Chrome policies (enterprise, some Linux configs) allow the feature
+    // detection to succeed but reject the actual request. Fall through to plain
+    // PiP so the user still gets *some* PiP.
+    console.log("[netflix-companion] Document PiP unavailable, using native PiP", err);
+    pipWindow = null;
+    await video.requestPictureInPicture();
+    return;
+  }
+
+  // Video could have been torn down between click and window open (Netflix
+  // navigates between titles, etc.). Bail cleanly.
+  if (!video.isConnected) {
+    pipWindow.close();
+    pipWindow = null;
+    return;
+  }
 
   const { videoSlot, captionBand } = buildPipDom(pipWindow.document);
 
-  // Leave a placeholder in the main document so we can restore the video's
-  // exact original position on close. Netflix's player engine drives the same
-  // <video> object regardless of which document it lives in.
   placeholder = document.createComment("nf-companion-pip-placeholder");
   video.parentNode.insertBefore(placeholder, video);
   videoSlot.appendChild(video);
   fitVideoIntoSlot(video);
 
-  // Any user or programmatic close routes through the same teardown path.
   pipWindow.addEventListener("pagehide", () => {
     closeCaptionedPip();
   });
