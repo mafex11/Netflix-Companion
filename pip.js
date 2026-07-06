@@ -90,6 +90,9 @@ function startCaptionMirror(destEl) {
         mirrorObserver.observe(currentSource, {
           childList: true, subtree: true, characterData: true,
         });
+        // Sync now so a freshly-bound source (e.g. after a language switch)
+        // shows immediately rather than waiting for its next mutation.
+        syncCaptionsInto(destEl, currentSource);
       }
     }
   }
@@ -107,11 +110,12 @@ function startCaptionMirror(destEl) {
     });
   }
 
-  // Also observe the main <body> for the case where .player-timedtext appears
-  // AFTER PiP opens (e.g. user turns subtitles on later). Cheap: fires only on
-  // large-scale player mutations.
+  // Also observe the main <body> subtree for the case where .player-timedtext
+  // appears AFTER PiP opens (e.g. user turns subtitles on later). Netflix builds
+  // that element deep in the player tree, not as a direct body child, so this
+  // must watch the subtree — otherwise the late-subtitle case never fires.
   const bodyObserver = new MutationObserver(() => rebindIfDetached());
-  bodyObserver.observe(document.body, { childList: true, subtree: false });
+  bodyObserver.observe(document.body, { childList: true, subtree: true });
   // Stash on the observer instance so stopCaptionMirror can disconnect it.
   mirrorObserver._body = bodyObserver;
 }
@@ -186,8 +190,11 @@ async function closeCaptionedPip() {
       currentVideo.style.objectFit = "";
       currentVideo.style.background = "";
       placeholder.parentNode.insertBefore(currentVideo, placeholder);
+      // Only drop the placeholder once the video is back in its spot. If the
+      // video wasn't found, keep the placeholder as the restore anchor rather
+      // than orphaning the element.
+      placeholder.remove();
     }
-    placeholder.remove();
   }
   placeholder = null;
 
