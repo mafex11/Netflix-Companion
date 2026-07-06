@@ -79,6 +79,7 @@ function syncCaptionsInto(destEl, sourceEl) {
 // (subtitle-track switch), rebindIfDetached picks up the new element on the
 // next mutation tick.
 function startCaptionMirror(destEl) {
+  if (mirrorObserver) stopCaptionMirror();
   let currentSource = findTimedTextEl();
 
   function rebindIfDetached() {
